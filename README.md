@@ -89,8 +89,8 @@ npm run test:backend               # known-answer tests: score builders, validat
 ```
 
 `test:backend` needs the pipeline's Python packages (`pip install -r backend/eic/pipeline/requirements.txt`).
-GitHub runs the backend tests and the API check before every deploy (`.github/workflows/pages.yml`), and
-the two browser tests on every push (`.github/workflows/tests.yml`).
+GitHub runs the backend tests, the API check and the two browser tests on every push
+(`.github/workflows/tests.yml`).
 
 To rebuild a track from NASA's video or image, put it in `data/eic/` or point `EJ_RESOURCES` at the
 folder that holds it (see each `backend/eic/tracks/*.yaml` for the file and URL), then:

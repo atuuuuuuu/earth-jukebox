@@ -17,7 +17,7 @@ NASA video ──backend/eic (OpenCV)──> public/data/*.json ──build_swee
 | --- | --- |
 | `eic/` | Team RUSTMN's pipeline: one YAML and one builder per track, video to 3-degree grids and map images (see `eic/README.md`) |
 | `build_sweep.py` + `sweep.config.json` | Grids to scores: 10-degree squares, statistics, and the spoken description of every map, naming nearby cities |
-| `validate_api.py` | Checks every API file against `API.md`. GitHub runs it before every deploy |
+| `validate_api.py` | Checks every API file against `API.md`. GitHub runs it on every push |
 | `tests/` | Known answers in, the same answers out: the score builders and the validator |
 
 ## Set up once
