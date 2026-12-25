@@ -246,14 +246,29 @@ class SweepSonifier {
     const i = this.frameIndexOf(seg);
     if (seg !== this.lastSeg) { this.lastSeg = seg; this.onFrame(this.frames[i], i); }
     this.lastLevel = plan.hum.level;
+    this.onStep(i, this.infoOf(seg, step, plan));
+  }
+
+  /** What is under the scan line at one step. */
+  infoOf(seg, step, plan) {
     // `under` is the column itself where the sound is a smoothed level (lightning's bed);
     // `change` is the net change under the line in lightning's compare mode.
-    // `winds`: each layer's wind right now (aerosols), for "Where am I?".
-    // `sea`: the line's latitude and the water under it (sea heat), for "Where am I?".
-    this.onStep(i, {
+    // `winds`: each layer's wind right now (aerosols). `sea`: the line's latitude and the water under it (sea heat).
+    return {
       lon: this.lonAt(seg, step), light: plan.hum.under ?? plan.hum.level, change: plan.hum.change,
       notes: plan.events.filter((e) => !e.bed).length, winds: plan.layers?.winds, sea: plan.sea, decade: plan.decade,
-    });
+    };
+  }
+
+  /**
+   * What is under the scan line where it is now, playing or not, for "Where am I?". Worked out from
+   * the audio clock: onStep waits for an animation frame, which a slow machine can hold back for
+   * seconds, and speech must never give the place the line has left.
+   */
+  infoNow() {
+    const seg = this.player.segmentAt(this.player.currentPosition);
+    const step = clamp(Math.floor(this.progress() * seg.steps), 0, seg.steps - 1);
+    return this.infoOf(seg, step, this.mapping.planStep(this.track, seg, step));
   }
 
   voice(ev) {
@@ -293,12 +308,7 @@ class SweepSonifier {
   }
 
   /** Sea heat: the line and the water under it where the line is now, playing or not. */
-  seaNow() {
-    if (this.kind !== 'sea') return null;
-    const seg = this.player.segmentAt(this.player.currentPosition);
-    const s = clamp(Math.floor(this.progress() * seg.steps), 0, seg.steps - 1);
-    return this.mapping.planStep(this.track, seg, s).sea;
-  }
+  seaNow() { return this.kind === 'sea' ? this.infoNow().sea : null; }
 
   /** For tracks played from a NASA video: the video time that matches the sound, in seconds. */
   mediaTime() {
@@ -360,12 +370,7 @@ class SweepSonifier {
   }
 
   /** Each layer's wind under the scan line where it is now, playing or not: [{id, level, open, lat}]. */
-  windsNow() {
-    if (!this.layers.length) return null;
-    const seg = this.player.segmentAt(this.player.currentPosition);
-    const c = clamp(Math.floor(this.progress() * seg.steps), 0, seg.steps - 1);
-    return this.mapping.planStep(this.track, seg, c).layers?.winds ?? null;
-  }
+  windsNow() { return this.layers.length ? this.infoNow().winds ?? null : null; }
 
   // ---- compare with the previous part (lightning) ----
 

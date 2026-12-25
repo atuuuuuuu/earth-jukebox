@@ -642,6 +642,7 @@
       return;
     }
     say(`Playing ${startText(son.index)}`);
+    syncVideo();   // start NASA's video with the sound, not with the first frame drawn
     requestAnimationFrame(tick);
   };
 
@@ -727,14 +728,15 @@
       return `${s}${playing ? `Playing. ${at}` : `Paused. ${at}`}${underText()}${playing ? "" : " Press Space to play."} Press H for keys.`;
     }
     if (playing) {
-      if (son.isDecade() && son.info?.decade) {
-        s += `Playing the decade, one note per year. ${decadeText(son.info.decade)}.`;
+      const now = son.infoNow();   // not son.info: that one waits for the screen to draw
+      if (son.isDecade() && now.decade) {
+        s += `Playing the decade, one note per year. ${decadeText(now.decade)}.`;
       } else {
         s += `Playing. The scan line is at ${lonWords(son.headLon())}, ${Math.round(son.progress() * 100)} percent of the way across${across}.`;
-        if (son.info?.change !== undefined) {
-          const c = son.info.change;
+        if (now.change !== undefined) {
+          const c = now.change;
           s += c > 0.05 ? " Under it: more lightning than in the previous part." : c < -0.05 ? " Under it: less lightning than in the previous part." : " Under it: about the same as the previous part.";
-        } else if (son.info) s += son.info.light > 0.05 ? ` Under it: ${Math.round(son.info.light * 100)} percent of the loudest ${son.bedWord}.` : " It is crossing a quiet stretch.";
+        } else s += now.light > 0.05 ? ` Under it: ${Math.round(now.light * 100)} percent of the loudest ${son.bedWord}.` : " It is crossing a quiet stretch.";
         if (lastNote && performance.now() - lastNote.at < 4000) s += ` The last note was ${noteName(lastNote.midi)}, ${hertz(lastNote.midi)} hertz, at ${latWords(lastNote.lat)}, ${earOf(lastNote.pos)}.`;
       }
     } else {

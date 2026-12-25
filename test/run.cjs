@@ -54,13 +54,31 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
   await page.waitForFunction("window.ready === true", null, { timeout: 15000, polling: 100 });
   // Read the live region directly: page.textContent waits on animation frames, which a slow
   // machine with software WebGL (the globe) can starve for many seconds.
-  const live = async (ms = 200) => { await page.waitForTimeout(ms); return (await page.evaluate(() => document.getElementById("live").textContent)).trim(); };
-  // After an action that also swaps the globe's picture (Listen to), a slow machine may take a while
-  // to speak: wait for the answer to appear (the live region is cleared first, then filled).
-  const spoken = async () => {
+  // Every answer clears the region and fills it 60 ms later, so an empty region means the answer is
+  // still coming: wait for it, however slow the machine. The short wait first is for the checks that
+  // nothing is said.
+  const live = async (ms = 200) => {
+    await page.waitForTimeout(ms);
     await page.waitForFunction(() => document.getElementById("live").textContent.trim().length > 0, null, { timeout: 5000, polling: 50 }).catch(() => {});
+    return (await page.evaluate(() => document.getElementById("live").textContent)).trim();
+  };
+  const spoken = () => live(0);
+  // Where something else may be said first ("Loading sounds."): wait for the answer that starts like this.
+  const heard = async (start) => {
+    await page.waitForFunction((t) => document.getElementById("live").textContent.trim().startsWith(t), start, { timeout: 8000, polling: 50 }).catch(() => {});
     return live(0);
   };
+  // A slow machine can go seconds without drawing. Hold every animation frame back, then let them go:
+  // what is said and heard must not depend on them.
+  const holdFrames = () => page.evaluate(() => {
+    const draw = window.requestAnimationFrame, held = [];
+    window.requestAnimationFrame = (cb) => { held.push(cb); return 0; };
+    window.releaseFrames = () => { window.requestAnimationFrame = draw; for (const cb of held) draw.call(window, cb); };
+  });
+  const releaseFrames = () => page.evaluate(() => window.releaseFrames());
+  // Buttons by keyboard, not mouse: the page scrolls smoothly after some steps, and a click aimed at
+  // a moving button can miss it on a slow machine.
+  const enter = async (selector) => { await page.focus(selector); await page.keyboard.press("Enter"); };
   check("ready message tells the next step", (await live(300)).includes("Press Tab to reach the player, then Space"), await live(0));
   check("no sound before a key press", await page.evaluate("EJ.Tone.getContext().state !== 'running' || !son.playing"));
 
@@ -82,7 +100,7 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
   // ---- Play from the keyboard area, and hear it.
   await page.keyboard.press("Space");
   await page.waitForFunction("son.playing === true", null, { timeout: 15000, polling: 100 });
-  check("Space plays", (await live(400)).startsWith("Playing"), await live(0));
+  check("Space plays", (await heard("Playing")).startsWith("Playing"), await live(0));
   await page.evaluate("window.meter = new EJ.Tone.Meter(); EJ.Tone.getDestination().connect(window.meter); window.peak = -Infinity; setInterval(() => { const v = window.meter.getValue(); if (v > window.peak) window.peak = v; }, 20);");
   await page.waitForTimeout(4000);
   const peak = await page.evaluate("Math.round(window.peak * 10) / 10");
@@ -110,6 +128,30 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
   const dw = await live();
   check("the change map plays the decade on the flat map alone", dw.includes("Playing the decade") && /\d{4}: /.test(dw)
     && await page.evaluate("son.isDecade() && document.getElementById('stage').hidden && !document.getElementById('view-map').hidden"), dw.slice(0, 140));
+  // The same with no frame drawn since the map changed: never the place on the map before.
+  await page.keyboard.press("Home");
+  await page.waitForFunction("son.playing && son.progress() > 0.05", null, { timeout: 15000, polling: 100 });
+  await holdFrames();
+  await page.keyboard.press("End");
+  await page.waitForFunction("son.playing && son.isDecade() && son.progress() > 0.05", null, { timeout: 15000, polling: 100 });
+  await page.keyboard.press("w");
+  const hw = await live();
+  check("W is right with no frame drawn: the decade", hw.includes("Playing the decade") && /\d{4}: /.test(hw), hw.slice(80, 220));
+  await page.keyboard.press("Home");
+  await page.waitForFunction("son.playing && !son.isDecade() && son.progress() > 0.3", null, { timeout: 15000, polling: 50 });
+  // On a map too: the light it says is the light under the line, within the column it is crossing.
+  const lw = await page.evaluate(async () => {
+    const seg = son.player.segments[0], at = () => Math.floor(son.progress() * seg.steps);
+    const from = at();
+    document.getElementById("where").click();
+    const to = at();
+    await new Promise((r) => { const t = setInterval(() => { if (document.getElementById("live").textContent) { clearInterval(t); r(); } }, 20); });
+    const want = [];
+    for (let c = from; c <= to; c++) { const h = son.mapping.planStep(son.track, seg, c).hum, v = h.under ?? h.level; want.push(v > 0.05 ? `Under it: ${Math.round(v * 100)} percent` : "crossing a quiet stretch"); }
+    return { said: document.getElementById("live").textContent, want };
+  });
+  check("W is right with no frame drawn: the light under the line", lw.want.some((x) => lw.said.includes(x)), `${lw.want.join(" or ")} | ${lw.said.slice(60, 230)}`);
+  await releaseFrames();
   await page.evaluate(() => { document.getElementById("keyecho").click(); document.getElementById("keys").focus(); });
   await page.keyboard.press("Home");
   await page.keyboard.press("q");
@@ -147,6 +189,8 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
     await page.waitForFunction("son.playing", null, { timeout: 15000, polling: 100 });
     await page.evaluate("window.peak = -Infinity; window.framesSeen = 0");
     await page.waitForTimeout(2500);
+    // NASA's video may still be loading on a slow machine: give it 5 s to come into step, then measure.
+    if (ids[k] === "carbon-dioxide") await page.waitForFunction("(() => { const v = document.getElementById('video'); return !v.paused && !v.seeking && Math.abs(v.currentTime - son.mediaTime()) < 0.4; })()", null, { timeout: 5000, polling: 50 }).catch(() => {});
     const tp = await page.evaluate("Math.round(window.peak * 10) / 10");
     const extra = ids[k] === "carbon-dioxide"
       ? await page.evaluate("Math.abs(document.getElementById('video').currentTime - son.mediaTime()).toFixed(2)") : null;
@@ -188,6 +232,17 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       check(`${ids[k]}: the temperature melody climbs to the tropics and falls again`, tune.notes >= 20 && tune.high - tune.low >= 12 && tune.rises >= 4 && tune.falls >= 4 && tune.at > 0.25 && tune.at < 0.75, JSON.stringify(tune));
     }
     await page.keyboard.press("Space");   // pause
+    if (extra !== null) {
+      // With no frame drawn since Space, the video still starts with the sound.
+      await page.keyboard.press("Home");
+      await holdFrames();
+      await page.keyboard.press("Space");
+      await page.waitForFunction("son.playing && son.mediaTime() > 1.5", null, { timeout: 15000, polling: 50 });
+      const v = await page.evaluate("(() => { const v = document.getElementById('video'); return { paused: v.paused, off: +Math.abs(v.currentTime - son.mediaTime()).toFixed(2) }; })()");
+      await page.keyboard.press("Space");
+      await releaseFrames();
+      check(`${ids[k]}: the video starts with the sound, with no frame drawn`, !v.paused && v.off < 0.4, JSON.stringify(v));
+    }
     const axe = await page.evaluate(AXE);
     check(`${ids[k]}: axe`, axe.violations.length === 0, axe.violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ") || `${axe.passes.length} rules passed`);
     // Hear an example, then its meaning is spoken.
@@ -195,9 +250,8 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
     await page.waitForFunction("document.getElementById('live').textContent.length > 20 && !document.getElementById('live').textContent.startsWith('Paused')", null, { timeout: 8000, polling: 100 });
     check(`${ids[k]}: example "${demo}" plays and explains`, true, (await live(0)).slice(0, 60));
     // Explore one place.
-    await page.click("#places button:first-child", { force: true });   // no wait for a still frame: software WebGL can starve them
-    await page.waitForTimeout(400);
-    const pr = await live(0);
+    await enter("#places button:first-child");
+    const pr = await heard("Ulaanbaatar.");
     check(`${ids[k]}: Ulaanbaatar button`, pr.startsWith("Ulaanbaatar.") && !!(await page.evaluate("window.lastProbe")), pr.slice(0, 110));
     // Offline render for Save as audio file.
     const wav = await page.evaluate(async () => {
@@ -211,7 +265,7 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
     // About this track: what, who, when, where, why, how, and where it comes from. The numbers as CSV.
     const about = await page.evaluate(() => ({ dt: document.querySelectorAll("#about-list dt").length, chain: document.querySelectorAll("#about-chain li").length, hidden: document.getElementById("about-sound").hidden }));
     check(`${ids[k]}: About this track has the six answers and where it comes from`, !about.hidden && about.dt === 6 && about.chain >= 4, JSON.stringify(about));
-    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#csv", { force: true })]);
+    const [dl] = await Promise.all([page.waitForEvent("download"), enter("#csv")]);
     const csv = require("fs").readFileSync(await dl.path(), "utf8");
     check(`${ids[k]}: CSV has its source, units and rows`, dl.suggestedFilename() === `earth-jukebox-${ids[k]}.csv` && csv.startsWith("# ") && csv.includes("Units:") && csv.split("\n").length > 100, `${dl.suggestedFilename()}, ${csv.split("\n").length} lines`);
     // Compare with previous part: only where the track has it (lightning), by key C and the checkbox.
@@ -344,7 +398,7 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       }
       check(`${ids[k]}: Mystery place only where there is a decade`, (await page.isVisible("#mystery")) === (await page.evaluate("son.whole.chapters.some((c) => c.frames.some((f) => f.decade))")));
       if (await page.isVisible("#mystery")) {
-        await page.click("#mystery-play", { force: true });
+        await enter("#mystery-play");
         const asked = await spoken();
         check(`${ids[k]}: a mystery place names nothing, then asks`, /^Play a mystery place\. A mystery place: twelve notes/.test(asked) && await page.isVisible("#mystery-guess"), asked.slice(0, 90));
         await page.evaluate(() => document.querySelector("#mystery-options input").click());
@@ -361,7 +415,7 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
   }
 
   // ---- Guide me: the page one part at a time. Never plays sound; Escape closes it and gives focus back.
-  await page.click("#guide-start", { force: true });
+  await enter("#guide-start");
   const g1 = await page.evaluate(() => ({ open: !document.getElementById("guide").hidden, count: document.getElementById("guide-count").textContent, focus: document.activeElement.id, ring: !!document.querySelector(".guide-ring"), playing: !!(window.son && son.playing) }));
   check("Guide me opens at step 1, rings the real part and takes focus into the panel", g1.open && /^Step 1 of \d+/.test(g1.count) && g1.focus === "guide-next" && g1.ring && !g1.playing, JSON.stringify(g1));
   await page.keyboard.press("Enter");
@@ -371,7 +425,7 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
   check("Escape closes the guide and returns focus to its button", g2.hidden && g2.focus === "guide-start" && !g2.ring, JSON.stringify(g2));
 
   // ---- Play the whole jukebox: names track 1, then Escape stops it and it never moves on.
-  await page.click("#show", { force: true });
+  await enter("#show");
   await page.waitForFunction("document.getElementById('live').textContent.startsWith('Track 1 of')", null, { timeout: 30000, polling: 100 });
   check("the whole jukebox names each track first", (await live(0)).includes("NASA's source:"), (await live(0)).slice(0, 100));
   await page.keyboard.press("Escape");
