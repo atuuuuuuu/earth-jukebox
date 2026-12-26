@@ -106,6 +106,28 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
   const peak = await page.evaluate("Math.round(window.peak * 10) / 10");
   check("sound is playing, not clipping", peak > -40 && peak < 0, `peak ${peak} dB`);
   check("globe follows the scan line", await page.evaluate("window.globe ? window.globe.headLon < 900 : true"));
+  // The scan line on the globe is one unbroken gold line: look along it, in the picture itself.
+  const gold = await page.evaluate(() => {
+    const g = window.globe;
+    if (!g) return null;
+    g.pings = [];                // a note's white ring may cross the line: not a break
+    g.shown = null;
+    g.draw();                    // the picture can only be read right after it is drawn
+    const gl = g.gl, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const d = Math.PI / 180, R = (Math.min(w, h) * g.scale) / 2, a = (g.headLon - g.yaw) * d, t = g.tilt * d;
+    let seen = 0, broken = 0, first = null;
+    for (let lat = -65; lat <= 65; lat += 0.2) {
+      const x = Math.cos(lat * d) * Math.sin(a), y0 = Math.sin(lat * d), z0 = Math.cos(lat * d) * Math.cos(a);
+      const y = Math.cos(t) * y0 - Math.sin(t) * z0, z = Math.sin(t) * y0 + Math.cos(t) * z0;
+      if (z < 0.3) continue;
+      const i = 4 * (Math.floor(h / 2 + y * R) * w + Math.floor(w / 2 + x * R));
+      seen++;
+      if (!(px[i] > 150 && px[i] > px[i + 2] + 30)) { broken++; first ??= [lat, px[i], px[i + 1], px[i + 2]]; }
+    }
+    return { seen, broken, first };
+  });
+  check("the scan line is unbroken on the globe", gold === null || (gold.seen > 200 && gold.broken === 0), JSON.stringify(gold));
 
   await page.keyboard.press("w");
   const w = await live();
@@ -184,6 +206,10 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       await page.waitForFunction(`document.getElementById("live").textContent.startsWith("Track ${k + 1} of")`, null, { timeout: 45000, polling: 50 }).catch(() => {});
       const announced = await live(0);   // one read: the live region is cleared for 60 ms before each message
       check(`key ${k + 1}: track ${ids[k]} chosen and announced`, announced.startsWith(`Track ${k + 1} of ${ids.length}`), announced);
+      // The track before was left looking at Ulaanbaatar (below), or tipped by a line moving south: neither may stay.
+      await page.waitForFunction("!window.globe || Math.abs(window.globe.tilt - 12) < 2", null, { timeout: 8000, polling: 50 }).catch(() => {});
+      const tilt = await page.evaluate("window.globe ? window.globe.tilt : 12");
+      check(`${ids[k]}: the globe opens the right way up`, Math.abs(tilt - 12) < 2, `tilt ${tilt.toFixed(1)} degrees`);
     }
     await page.keyboard.press("Space");
     await page.waitForFunction("son.playing", null, { timeout: 15000, polling: 100 });
@@ -413,6 +439,22 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       check(`${ids[k]}: ${vw.key} is ignored outside the player`, (await live()) === "x" && await page.evaluate("son.view === null"));
     }
   }
+
+  // ---- The globe rests: with nothing moving, it is not drawn again and again (older laptops, batteries).
+  const rests = await page.evaluate(async () => {
+    const g = window.globe;
+    if (!g) return 0;
+    const spin = g.spin, draw = g.gl.drawElements.bind(g.gl);
+    let n = 0;
+    g.spin = false; g.targetYaw = g.targetTilt = null; g.pings = [];
+    await new Promise((r) => setTimeout(r, 6000));   // the idle turn and the last fade ease out
+    g.gl.drawElements = (...a) => { n++; draw(...a); };
+    await new Promise((r) => setTimeout(r, 1500));
+    delete g.gl.drawElements;
+    g.spin = spin;
+    return n;
+  });
+  check("the globe rests when nothing moves", rests <= 1, `${rests} drawings in 1.5 s`);
 
   // ---- Guide me: the page one part at a time. Never plays sound; Escape closes it and gives focus back.
   await enter("#guide-start");
