@@ -206,6 +206,10 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       await page.waitForFunction(`document.getElementById("live").textContent.startsWith("Track ${k + 1} of")`, null, { timeout: 45000, polling: 50 }).catch(() => {});
       const announced = await live(0);   // one read: the live region is cleared for 60 ms before each message
       check(`key ${k + 1}: track ${ids[k]} chosen and announced`, announced.startsWith(`Track ${k + 1} of ${ids.length}`), announced);
+      // The track before was left looking at Ulaanbaatar (below), or tipped by a line moving south: neither may stay.
+      await page.waitForFunction("!window.globe || Math.abs(window.globe.tilt - 12) < 2", null, { timeout: 8000, polling: 50 }).catch(() => {});
+      const tilt = await page.evaluate("window.globe ? window.globe.tilt : 12");
+      check(`${ids[k]}: the globe opens the right way up`, Math.abs(tilt - 12) < 2, `tilt ${tilt.toFixed(1)} degrees`);
     }
     await page.keyboard.press("Space");
     await page.waitForFunction("son.playing", null, { timeout: 15000, polling: 100 });

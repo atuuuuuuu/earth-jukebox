@@ -383,6 +383,7 @@
       globe.full = !["anomaly", "currents", "sweeps"].includes(score.sweep.chapter);
       globe.night = score.sweep.chapter === "years";   // city lights
       globe.pings = [];
+      globe.level();
     }
 
     // The map slider, and buttons that make no sense for a one-map track.

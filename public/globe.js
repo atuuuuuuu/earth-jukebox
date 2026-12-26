@@ -243,6 +243,7 @@ void main() {
   // A note's colour by kind: a plain note, new light, dimmed light or warmer sea, cooler sea.
   const PING = [[1, 0.97, 0.90], [0.80, 0.70, 1], [1, 0.66, 0.42], [0.55, 0.82, 1]];
   const PING_MS = 1800;
+  const LEVEL = 12;          // the usual tilt, in degrees: every sea in view, the north a little nearer
 
   function sphere(latSeg, lonSeg) {
     const pos = [], ll = [], idx = [];
@@ -282,7 +283,7 @@ void main() {
       this.onPick = opts.onPick || (() => {});
       this.leftLon = -180;
       this.yaw = -150;       // degrees of longitude facing the viewer
-      this.tilt = 12;
+      this.tilt = LEVEL;
       this.targetYaw = null;
       this.spin = true;
       this.follow = false;   // turn with the scan
@@ -404,6 +405,9 @@ void main() {
       this.targetYaw = lon;
       if (typeof lat === "number") this.targetTilt = clamp(lat, -60, 60);
     }
+
+    // Back to the usual tilt, gently: a new track must not open over a pole because the last one ended there.
+    level() { this.targetTilt = LEVEL; }
 
     bind() {
       const c = this.canvas;
