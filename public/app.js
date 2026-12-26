@@ -380,7 +380,8 @@
       globe.scanLat = son.scan === "south";
       globe.headFn = video ? null : globe.scanLat ? () => son?.headLat() : () => son?.headLon();
       // Sea maps: NASA paints land plain grey (no reading there), so the planet's own land shows instead.
-      globe.full = !["anomaly", "currents"].includes(score.sweep.chapter);
+      globe.full = !["anomaly", "currents", "sweeps"].includes(score.sweep.chapter);
+      globe.night = score.sweep.chapter === "years";   // city lights
       globe.pings = [];
     }
 

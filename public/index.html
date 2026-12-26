@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 <a class="skip" href="#keys">Skip to the player</a>
@@ -141,16 +141,19 @@
     <div class="player-grid">
       <div class="stage-col">
       <div class="stage" id="stage">
-        <canvas id="globe" role="img" aria-label="3D globe"></canvas>
-        <div id="video-wrap" class="video-wrap" role="img" aria-label="" hidden>
-          <video id="video" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+        <div class="stage-view">
+          <canvas id="globe" role="img" aria-label="3D globe"></canvas>
+          <div id="video-wrap" class="video-wrap" role="img" aria-label="" hidden>
+            <video id="video" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+          </div>
+          <img id="map-img" class="map-img" alt="" hidden>
         </div>
-        <img id="map-img" class="map-img" alt="" hidden>
-        <div class="stage-over" aria-hidden="true">
+        <!-- Under the picture, never on it: how far the scan is, which map, and how to use the globe. -->
+        <div class="stage-bar" aria-hidden="true"><span id="stage-fill"></span></div>
+        <div class="stage-foot" aria-hidden="true">
           <p id="stage-when" class="stage-when"></p>
-          <div class="stage-bar"><span id="stage-fill"></span></div>
+          <p class="stage-hint">Drag to turn the globe. Click a place to hear it.</p>
         </div>
-        <p class="stage-hint" aria-hidden="true">Drag to turn the globe. Click a place to hear it.</p>
       </div>
       <!-- Tracks with regions or stories: the whole flat map, every window on it, the one heard lit,
            and the scan line moving through it. Seen only: the same is said by W, D and the buttons. -->
@@ -370,7 +373,7 @@
 </footer>
 
 <script src="bundle.js?v=7"></script>
-<script src="globe.js?v=16"></script>
-<script src="app.js?v=24"></script>
+<script src="globe.js?v=17"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
