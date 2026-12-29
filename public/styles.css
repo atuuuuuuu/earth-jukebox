@@ -184,20 +184,19 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin:
 /* Player */
 .player-grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1.5fr) minmax(19rem, 1fr); align-items: start; }
 @media (max-width: 899px) { .player-grid { grid-template-columns: 1fr; } }
-.stage {
-  position: relative; aspect-ratio: 1 / 1; max-height: 640px; width: 100%; border-radius: var(--r-lg); overflow: hidden;
-  background: var(--display); border: 1px solid var(--line);
-}
+.stage { width: 100%; border-radius: var(--r-lg); overflow: hidden; background: var(--display); border: 1px solid var(--line); }
+.stage-view { position: relative; aspect-ratio: 1 / 1; max-height: 640px; width: 100%; }
 .stage canvas, .stage .map-img, .video-wrap { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage canvas { touch-action: none; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
 .map-img { object-fit: contain; }
 .video-wrap { display: grid; place-items: center; background: #000; }
 .video-wrap video { width: 100%; height: 100%; object-fit: cover; }
-.stage-over { position: absolute; left: var(--s4); right: var(--s4); bottom: var(--s4); pointer-events: none; }
-.stage-when { margin: 0 0 var(--s2); font: 400 var(--t-xl)/1.2 var(--mono); letter-spacing: -0.01em; text-shadow: 0 1px 2px #000; }
-.stage-bar { height: 3px; border-radius: 2px; background: rgba(238, 241, 246, 0.16); overflow: hidden; }
+.stage-bar { height: 3px; background: rgba(238, 241, 246, 0.16); overflow: hidden; }
+.stage-foot { padding: var(--s3) var(--s4); }
+.stage-when { margin: 0; font: 400 var(--t-xl)/1.2 var(--mono); letter-spacing: -0.01em; }
 .stage-bar span { display: block; height: 100%; width: 0; background: var(--accent); }
-.stage-hint { position: absolute; top: var(--s3); right: var(--s4); margin: 0; font-size: var(--t-sm); color: var(--muted); text-shadow: 0 1px 2px #000; }
+.stage-hint { margin: var(--s1) 0 0; font-size: var(--t-sm); color: var(--muted); }
 
 /* The flat map of a track's regions or stories, under the globe */
 .stage-col { display: grid; gap: var(--s4); min-width: 0; }

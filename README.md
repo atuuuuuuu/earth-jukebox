@@ -173,7 +173,7 @@ cd backend/eic && python3 -m pipeline.validate --track 03   # known places, and 
    7 x 7 median, summed, no "lit" threshold, at the EIC print's scale); it starts on A3, and twice the
    light is an octave higher. Then NASA's change-map figure: a rising pair, a falling pair or one note.
    The world grows 24 percent from 2012 to 2023, India 86 percent, Western Europe dims a little.
-4. **Page** (`public/app.js`, `globe.js`). Every map track shows the flat map beside the globe. Plain HTML, CSS and JavaScript; the globe is plain WebGL.
+4. **Page** (`public/app.js`, `globe.js`). Every map track shows the flat map beside the globe. Plain HTML, CSS and JavaScript; the globe is plain WebGL. City lights are drawn brighter on the globe than in NASA's picture, by one fixed amount for every year, so years still compare; the sound uses NASA's own values.
 
 ### The sound follows NASA's Caldwell 73 sonification
 

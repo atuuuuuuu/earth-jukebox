@@ -32,11 +32,11 @@ function audit(touch) {
     if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;   // links inside sentences
     if (r.height < 44 || r.width < 44) out.small.push(`${name(t)} ${Math.round(r.width)}x${Math.round(r.height)}`);
   }
-  // The globe overlays ignore the pointer, so check by hand that they do not cover each other.
-  const ov = [...document.querySelectorAll(".overlay")].filter(visible).map((el) => [el.className, el.getBoundingClientRect()]);
+  // The picture (globe or video) stays clear: the words of the stage sit under it, and not on each other.
+  const ov = [...document.querySelectorAll("#globe, #video-wrap, .stage-when, .stage-hint")].filter(visible).map((el) => [el.id || el.className, el.getBoundingClientRect()]);
   for (let i = 0; i < ov.length; i++) for (let j = i + 1; j < ov.length; j++) {
     const [a, ra] = ov[i], [b, rb] = ov[j];
-    if (ra.left < rb.right && rb.left < ra.right && ra.top < rb.bottom && rb.top < ra.bottom) out.cut.push(`overlap: ${a} / ${b}`);
+    if (ra.left < rb.right && rb.left < ra.right && ra.top < rb.bottom - 0.5 && rb.top < ra.bottom - 0.5) out.cut.push(`overlap: ${a} / ${b}`);
   }
   out.cut = [...new Set(out.cut)].slice(0, 10);
   out.small = [...new Set(out.small)].slice(0, 15);

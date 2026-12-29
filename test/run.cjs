@@ -106,6 +106,28 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
   const peak = await page.evaluate("Math.round(window.peak * 10) / 10");
   check("sound is playing, not clipping", peak > -40 && peak < 0, `peak ${peak} dB`);
   check("globe follows the scan line", await page.evaluate("window.globe ? window.globe.headLon < 900 : true"));
+  // The scan line on the globe is one unbroken gold line: look along it, in the picture itself.
+  const gold = await page.evaluate(() => {
+    const g = window.globe;
+    if (!g) return null;
+    g.pings = [];                // a note's white ring may cross the line: not a break
+    g.shown = null;
+    g.draw();                    // the picture can only be read right after it is drawn
+    const gl = g.gl, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const d = Math.PI / 180, R = (Math.min(w, h) * g.scale) / 2, a = (g.headLon - g.yaw) * d, t = g.tilt * d;
+    let seen = 0, broken = 0, first = null;
+    for (let lat = -65; lat <= 65; lat += 0.2) {
+      const x = Math.cos(lat * d) * Math.sin(a), y0 = Math.sin(lat * d), z0 = Math.cos(lat * d) * Math.cos(a);
+      const y = Math.cos(t) * y0 - Math.sin(t) * z0, z = Math.sin(t) * y0 + Math.cos(t) * z0;
+      if (z < 0.3) continue;
+      const i = 4 * (Math.floor(h / 2 + y * R) * w + Math.floor(w / 2 + x * R));
+      seen++;
+      if (!(px[i] > 150 && px[i] > px[i + 2] + 30)) { broken++; first ??= [lat, px[i], px[i + 1], px[i + 2]]; }
+    }
+    return { seen, broken, first };
+  });
+  check("the scan line is unbroken on the globe", gold === null || (gold.seen > 200 && gold.broken === 0), JSON.stringify(gold));
 
   await page.keyboard.press("w");
   const w = await live();
@@ -184,6 +206,10 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       await page.waitForFunction(`document.getElementById("live").textContent.startsWith("Track ${k + 1} of")`, null, { timeout: 45000, polling: 50 }).catch(() => {});
       const announced = await live(0);   // one read: the live region is cleared for 60 ms before each message
       check(`key ${k + 1}: track ${ids[k]} chosen and announced`, announced.startsWith(`Track ${k + 1} of ${ids.length}`), announced);
+      // The track before was left looking at Ulaanbaatar (below), or tipped by a line moving south: neither may stay.
+      await page.waitForFunction("!window.globe || Math.abs(window.globe.tilt - 12) < 2", null, { timeout: 8000, polling: 50 }).catch(() => {});
+      const tilt = await page.evaluate("window.globe ? window.globe.tilt : 12");
+      check(`${ids[k]}: the globe opens the right way up`, Math.abs(tilt - 12) < 2, `tilt ${tilt.toFixed(1)} degrees`);
     }
     await page.keyboard.press("Space");
     await page.waitForFunction("son.playing", null, { timeout: 15000, polling: 100 });
@@ -214,6 +240,29 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       // A place in the warm Pacific in 2026: said in degrees C from normal, warm or cool.
       const nino = await page.evaluate(async () => { const i = son.frames.findIndex((f) => f.when === "September 2026"); return son.probe(3, 9, i); });   // 145 degrees west, 5 south: the El Niño box
       check("el-nino: a spot is said in degrees from normal", /degrees C (warmer|cooler) than normal|close to normal/.test(nino || ""), nino);
+      // A note's ripple, half-way through its life on this pale map: look along the ring, in the picture itself.
+      const ring = await page.evaluate(() => {
+        const g = window.globe;
+        if (!g) return null;
+        const was = { yaw: g.yaw, tilt: g.tilt, headLon: g.headLon, pings: g.pings, cell: g.cell };
+        const gl = g.gl, d = Math.PI / 180, R = (Math.min(gl.drawingBufferWidth, gl.drawingBufferHeight) * g.scale) / 2;
+        const look = (pings) => {
+          Object.assign(g, { yaw: -125, tilt: 0, headLon: 999, cell: [-1, -1], pings, shown: null });
+          g.draw();
+          const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4), out = [];
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          const r = Math.sin((0.6 + 7 * 0.75) * d) * R;      // where the ring is at half its life
+          for (let a = 0; a < 360; a += 5) {
+            const i = 4 * (Math.floor(h / 2 + r * Math.sin(a * d)) * w + Math.floor(w / 2 + r * Math.cos(a * d)));
+            out.push([px[i], px[i + 1], px[i + 2]]);
+          }
+          return out;
+        };
+        const bare = look([]), rung = look([{ lon: -125, lat: 0, kind: 2, born: performance.now() - 900 }]);
+        Object.assign(g, was, { shown: null });
+        return bare.reduce((sum, c, k) => sum + Math.hypot(...c.map((v, j) => v - rung[k][j])), 0) / bare.length;
+      });
+      check("el-nino: a note's ripple stands out on the pale sea", ring === null || ring > 60, `colour change ${ring?.toFixed(0)}`);
     }
     // A line moving south (sea heat, score.sweep.scan): its latitude, degrees Celsius, and the ears turned round.
     const headLat = await page.evaluate("son.scan === 'south' ? son.headLat(true) : null");
@@ -413,6 +462,22 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       check(`${ids[k]}: ${vw.key} is ignored outside the player`, (await live()) === "x" && await page.evaluate("son.view === null"));
     }
   }
+
+  // ---- The globe rests: with nothing moving, it is not drawn again and again (older laptops, batteries).
+  const rests = await page.evaluate(async () => {
+    const g = window.globe;
+    if (!g) return 0;
+    const spin = g.spin, draw = g.gl.drawElements.bind(g.gl);
+    let n = 0;
+    g.spin = false; g.targetYaw = g.targetTilt = null; g.pings = [];
+    await new Promise((r) => setTimeout(r, 6000));   // the idle turn and the last fade ease out
+    g.gl.drawElements = (...a) => { n++; draw(...a); };
+    await new Promise((r) => setTimeout(r, 1500));
+    delete g.gl.drawElements;
+    g.spin = spin;
+    return n;
+  });
+  check("the globe rests when nothing moves", rests <= 1, `${rests} drawings in 1.5 s`);
 
   // ---- Guide me: the page one part at a time. Never plays sound; Escape closes it and gives focus back.
   await enter("#guide-start");
