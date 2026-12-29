@@ -240,6 +240,29 @@ const AXE = "axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21a
       // A place in the warm Pacific in 2026: said in degrees C from normal, warm or cool.
       const nino = await page.evaluate(async () => { const i = son.frames.findIndex((f) => f.when === "September 2026"); return son.probe(3, 9, i); });   // 145 degrees west, 5 south: the El Niño box
       check("el-nino: a spot is said in degrees from normal", /degrees C (warmer|cooler) than normal|close to normal/.test(nino || ""), nino);
+      // A note's ripple, half-way through its life on this pale map: look along the ring, in the picture itself.
+      const ring = await page.evaluate(() => {
+        const g = window.globe;
+        if (!g) return null;
+        const was = { yaw: g.yaw, tilt: g.tilt, headLon: g.headLon, pings: g.pings, cell: g.cell };
+        const gl = g.gl, d = Math.PI / 180, R = (Math.min(gl.drawingBufferWidth, gl.drawingBufferHeight) * g.scale) / 2;
+        const look = (pings) => {
+          Object.assign(g, { yaw: -125, tilt: 0, headLon: 999, cell: [-1, -1], pings, shown: null });
+          g.draw();
+          const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4), out = [];
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          const r = Math.sin((0.6 + 7 * 0.75) * d) * R;      // where the ring is at half its life
+          for (let a = 0; a < 360; a += 5) {
+            const i = 4 * (Math.floor(h / 2 + r * Math.sin(a * d)) * w + Math.floor(w / 2 + r * Math.cos(a * d)));
+            out.push([px[i], px[i + 1], px[i + 2]]);
+          }
+          return out;
+        };
+        const bare = look([]), rung = look([{ lon: -125, lat: 0, kind: 2, born: performance.now() - 900 }]);
+        Object.assign(g, was, { shown: null });
+        return bare.reduce((sum, c, k) => sum + Math.hypot(...c.map((v, j) => v - rung[k][j])), 0) / bare.length;
+      });
+      check("el-nino: a note's ripple stands out on the pale sea", ring === null || ring > 60, `colour change ${ring?.toFixed(0)}`);
     }
     // A line moving south (sea heat, score.sweep.scan): its latitude, degrees Celsius, and the ears turned round.
     const headLat = await page.evaluate("son.scan === 'south' ? son.headLat(true) : null");

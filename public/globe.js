@@ -177,26 +177,31 @@ void main() {
   if (uBox.x < 900.0) col = mix(col, vec3(0.92, 0.94, 0.97), 0.85 * stroke(toBox(uBox, lon, lat, n), 1.5));
 
   // Each note: a bright point where it sounded, and two thin ripples that spread over the ground.
+  // On pale ground (El Niño, air quality) a light ring is lost: there it is wider, deeper in colour, with a
+  // darker edge, and it fades more slowly. On dark ground nothing changes.
+  float pale = smoothstep(0.15, 0.45, dot(col, vec3(0.30, 0.59, 0.11)));
   for (int k = 0; k < 6; k++) {
     float age = uPing[k].w;
     vec3 c = uPing[k].xyz;
     float near = dot(n, c);
     if (age >= 1.0 || near < 0.987) continue;          // cos 9 degrees: nothing drawn further out
     float gone = 1.0 - age;
+    vec3 ink = mix(uPingCol[k], uPingCol[k] * uPingCol[k], pale);
     for (int j = 0; j < 2; j++) {
       float a = age - 0.2 * float(j);
       if (a <= 0.0) continue;
       float open = 1.0 - (1.0 - a) * (1.0 - a);         // quick at first, then slowing
       float d = px(near - cos(radians(0.6 + 7.0 * open)), c, n);
-      float s = gone * gone * (j == 0 ? 1.0 : 0.55);
-      col *= 1.0 - 0.45 * s * stroke(d, 4.0);           // a dark edge, for pale maps
-      col = mix(col, uPingCol[k], s * stroke(d, 1.8));
+      float s = mix(gone * gone, pow(gone, 0.7), pale) * (j == 0 ? 1.0 : 0.55);
+      col *= 1.0 - mix(0.45, 0.75, pale) * s * stroke(d, mix(4.0, 4.8, pale));   // a dark edge
+      col = mix(col, ink, s * stroke(d, mix(1.8, 2.2, pale)));
     }
     if (c.z > 0.0) {
       float d = length(n.xy - c.xy) * uR;
-      col *= 1.0 - 0.45 * gone * stroke(d, 9.0);
-      col += (1.0 - col) * uPingCol[k] * 0.5 * gone * exp(-d / 6.0);
-      col = mix(col, uPingCol[k], gone * stroke(d, 5.5));
+      float s = mix(gone, pow(gone, 0.7), pale);
+      col *= 1.0 - mix(0.45, 0.75, pale) * s * stroke(d, mix(9.0, 9.5, pale));
+      col += (1.0 - col) * uPingCol[k] * 0.5 * gone * (1.0 - pale) * exp(-d / 6.0);
+      col = mix(col, ink, s * stroke(d, mix(5.5, 6.0, pale)));
     }
   }
 
